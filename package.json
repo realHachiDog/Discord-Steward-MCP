@@ -1,0 +1,28 @@
+{
+  "name": "discord-steward-mcp",
+  "version": "1.0.0",
+  "description": "Zero-dependency Node.js MCP server for full Discord server management — roles, channels, permissions, forums, embeds, and Community Onboarding.",
+  "type": "module",
+  "main": "index.mjs",
+  "bin": {
+    "discord-steward-mcp": "./index.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {},
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/realHachiDog/Discord-Steward-MCP.git"
+  },
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "discord",
+    "discord-bot",
+    "discord-api",
+    "zero-dependency",
+    "ai-tools"
+  ],
+  "license": "MIT"
+}
