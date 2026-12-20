@@ -1,14 +1,35 @@
 # Discord Steward MCP
 
-Zero-dependency Node.js **Model Context Protocol (MCP)** server for full Discord server management — roles, channels, human-readable permissions, forums, embeds, pinned messages, and **Community Onboarding**.
+Zero-dependency Node.js **Model Context Protocol (MCP)** server and **Antigravity Plugin** for full Discord server management — roles, channels, human-readable permissions, forums, threads, embeds, reactions, webhooks, audit logs, and **Community Onboarding**.
 
 ## Highlights
 
-- **Single file, zero dependencies:** Pure Node.js ESM (`index.mjs`), no `npm install` or `node_modules` required.
+- **Zero-install `npx` launch:** Run directly from GitHub with a single `npx` command — no clone or build step required.
+- **Single file, zero dependencies:** Pure Node.js ESM (`index.mjs`), no `node_modules` bloat.
 - **Human-readable permissions:** Decodes and encodes Discord permission bitfields using `BigInt` (e.g. `VIEW_CHANNEL`, `SEND_MESSAGES`, `MANAGE_THREADS`) instead of raw integers.
 - **Real server administration:** Manages roles, categories, channels, per-channel overwrites, Forum guidelines/tags/posts, threads, embeds, reactions, webhooks, audit logs, and Community Onboarding.
+- **Built-in safety modes:** Guard production servers with `DISCORD_READ_ONLY=true` and `DISCORD_ALLOW_DESTRUCTIVE=false`.
 - **Built-in rate-limit handling:** Automatically retries once on HTTP `429` responses using Discord's `retry_after`.
-- **Works with any stdio MCP client:** Antigravity, Claude Desktop, Cursor, Windsurf, and more.
+- **Token-safe by default:** `discord_list_webhooks` hides secret webhook tokens/URLs unless `include_url: true` is explicitly passed.
+
+## Real-World Workflows
+
+Instead of clicking through 20 Discord settings pages, describe the outcome in plain English:
+
+### 1. One-Prompt Server Bootstrap
+> *"Create a `#patch-notes` forum with `Release`, `Fix`, and `Docs` tags (require a tag), create a `Moderator` role in `#5865F2` with message/thread management permissions, and turn on Community Onboarding."*
+
+Tool chain: `discord_get_guild_overview` → `discord_create_channel` → `discord_edit_channel` (tags, then `flags: 16`) → `discord_create_role` → `discord_set_onboarding`.
+
+### 2. Audit & Moderation Digest
+> *"Check the last 20 audit log entries and summarize who changed roles, channels, or permissions."*
+
+Tool chain: `discord_list_guilds` → `discord_get_audit_log` (`limit: 20`) — works cleanly with **`DISCORD_READ_ONLY=true`**.
+
+### 3. Release / CI Webhook Automation
+> *"Create a `GitHub Releases` webhook in `#announcements` and verify the existing webhooks without exposing their URLs."*
+
+Tool chain: `discord_create_webhook` (returns URL once for your CI secret) → `discord_list_webhooks` (`include_url: false` by default).
 
 ## Requirements
 
@@ -17,55 +38,35 @@ Zero-dependency Node.js **Model Context Protocol (MCP)** server for full Discord
 
 ## Quick Start
 
+### One-Command Launch (`npx`)
+
+```bash
+DISCORD_BOT_TOKEN=your_bot_token npx -y github:realHachiDog/Discord-Steward-MCP
+```
+
 ### Installing with an AI Agent
 
 Paste this into Antigravity, Claude Code, Cursor, or Windsurf:
 
 > Clone `https://github.com/realHachiDog/Discord-Steward-MCP.git`, verify it with `node --check index.mjs`, copy `.env.example` to `.env` (leave the token placeholder for me to fill in), and register `index.mjs` as a stdio MCP server named `discord-steward`.
 
-### 1. Clone the Repository
-
-```bash
-git clone https://github.com/realHachiDog/Discord-Steward-MCP.git
-cd Discord-Steward-MCP
-node --check index.mjs
-```
-
-No `npm install` or build step is required.
-
-### 2. Create & Invite a Discord Bot
+### 1. Create & Invite a Discord Bot
 
 1. Go to the [Discord Developer Portal](https://discord.com/developers/applications) and create a **New Application**.
-2. Open the **Bot** tab, copy your **Bot Token**, and (if you want to read message contents) enable **Message Content Intent**.
+2. Open the **Bot** tab, copy your **Bot Token**, and (only if you want to read other users' message text) enable **Message Content Intent**.
 3. Invite the bot to your server using this URL (replace `YOUR_CLIENT_ID` with your Application ID):
 
    ```text
    https://discord.com/oauth2/authorize?client_id=YOUR_CLIENT_ID&permissions=8&integration_type=0&scope=bot
    ```
 
-   *(Permission `8` is `Administrator`. You can narrow permissions after initial setup if preferred.)*
+   *(Permission `8` is `Administrator` for full setup. See [Bot Intents & Least-Privilege Permissions](#bot-intents--least-privilege-permissions) below for non-admin setups.)*
 
-### 3. Configure Your Token
-
-Either copy `.env.example` to `.env` next to `index.mjs`:
-
-```bash
-cp .env.example .env
-```
-
-```env
-DISCORD_BOT_TOKEN=your_discord_bot_token_here
-```
-
-Or pass `DISCORD_BOT_TOKEN` directly through your MCP client's `env` block.
-
-### 4. Add to Your MCP Client
+### 2. Add to Your MCP Client
 
 #### Option A: Antigravity Plugin (Recommended for Antigravity IDE)
 
 This repository doubles as a native **Antigravity Plugin** (`plugin.json`, `mcp_config.json`, `assets/logo.svg`, and the bundled `skills/discord-steward/SKILL.md` guide covering Discord API quirks and safe server administration).
-
-Clone it straight into your Antigravity plugins folder:
 
 - **macOS / Linux:**
 
@@ -83,11 +84,78 @@ Clone it straight into your Antigravity plugins folder:
   Copy-Item .env.example .env
   ```
 
-Add your `DISCORD_BOT_TOKEN` to `.env`, then open **Plugins / Customizations** in Antigravity to enable or disable **Discord Steward** in one click (no need to edit your global `mcp_config.json`).
+Add your `DISCORD_BOT_TOKEN` to `.env`, then open **Plugins / Customizations** in Antigravity to toggle **Discord Steward** on or off in one click.
 
 *(On Windows, if `node` is not in Antigravity's GUI `PATH`, update `"command"` in the plugin's `mcp_config.json` to the full path of `node.exe`, e.g. `C:\\Program Files\\nodejs\\node.exe`.)*
 
-#### Option B: Generic MCP Client (Antigravity / Cursor / Claude Desktop)
+#### Option B: Claude Desktop (`claude_desktop_config.json`)
+
+```json
+{
+  "mcpServers": {
+    "discord-steward": {
+      "command": "npx",
+      "args": ["-y", "github:realHachiDog/Discord-Steward-MCP"],
+      "env": {
+        "DISCORD_BOT_TOKEN": "your_discord_bot_token_here",
+        "DISCORD_ALLOW_DESTRUCTIVE": "false"
+      }
+    }
+  }
+}
+```
+
+#### Option C: Cursor (`.cursor/mcp.json`)
+
+```json
+{
+  "mcpServers": {
+    "discord-steward": {
+      "command": "npx",
+      "args": ["-y", "github:realHachiDog/Discord-Steward-MCP"],
+      "env": {
+        "DISCORD_BOT_TOKEN": "your_discord_bot_token_here",
+        "DISCORD_ALLOW_DESTRUCTIVE": "false"
+      }
+    }
+  }
+}
+```
+
+#### Option D: VS Code (`.vscode/mcp.json`)
+
+```json
+{
+  "inputs": [
+    {
+      "id": "discord_bot_token",
+      "type": "promptString",
+      "description": "Discord Bot Token",
+      "password": true
+    }
+  ],
+  "servers": {
+    "discord-steward": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "github:realHachiDog/Discord-Steward-MCP"],
+      "env": {
+        "DISCORD_BOT_TOKEN": "${input:discord_bot_token}",
+        "DISCORD_ALLOW_DESTRUCTIVE": "false"
+      }
+    }
+  }
+}
+```
+
+#### Option E: Local Clone + `.env` (Any Stdio MCP Client)
+
+```bash
+git clone https://github.com/realHachiDog/Discord-Steward-MCP.git
+cd Discord-Steward-MCP
+node --check index.mjs
+cp .env.example .env
+```
 
 ```json
 {
@@ -100,20 +168,16 @@ Add your `DISCORD_BOT_TOKEN` to `.env`, then open **Plugins / Customizations** i
 }
 ```
 
-On Windows, use escaped backslashes and the full path to `node.exe` if `node` is not in your GUI app's `PATH`:
+*(On Windows, use escaped backslashes and the full path to `node.exe` if `node` is not in your GUI app's `PATH`, e.g. `C:\\Program Files\\nodejs\\node.exe`.)*
 
-```json
-{
-  "mcpServers": {
-    "discord-steward": {
-      "command": "C:\\Program Files\\nodejs\\node.exe",
-      "args": ["C:\\path\\to\\Discord-Steward-MCP\\index.mjs"]
-    }
-  }
-}
-```
+## Safety Modes
 
-If you prefer not to use a `.env` file, add `"env": { "DISCORD_BOT_TOKEN": "..." }` to the server entry.
+Protect production communities with two optional environment variables (supported in `.env` or your client's `env` block):
+
+| Variable | Allowed Values | Behavior |
+| --- | --- | --- |
+| `DISCORD_READ_ONLY` | `true` / `1` / `yes` / `on` (default: `false`) | Allows **only** the 6 read-only tools (`discord_list_guilds`, `discord_get_guild_overview`, `discord_read_messages`, `discord_list_threads`, `discord_list_webhooks`, `discord_get_audit_log`). Every write tool fails immediately with a clear error before calling Discord. |
+| `DISCORD_ALLOW_DESTRUCTIVE` | `false` / `0` / `no` / `off` (default: `true`) | Blocks permanent deletions (`discord_delete_role`, `discord_delete_channel`, `discord_delete_channel_permission`, `discord_delete_message`) while keeping creates, edits, pins, reactions, threads, and audit logs enabled. |
 
 ## Available Tools (25)
 
@@ -123,17 +187,17 @@ If you prefer not to use a `.env` file, add `"env": { "DISCORD_BOT_TOKEN": "..."
 | `discord_get_guild_overview` | Fetch server metadata, roles (decoded permissions), and channels (with overwrites and forum tag IDs) |
 | `discord_create_role` | Create a role with hex color, permission names, hoist, and mentionable flags |
 | `discord_edit_role` | Update a role's name, color, permissions, hoist, or mentionable flags |
-| `discord_delete_role` | Delete a role |
+| `discord_delete_role` | Delete a role *(blocked when `DISCORD_ALLOW_DESTRUCTIVE=false`)* |
 | `discord_reorder_roles` | Reorder role hierarchy positions |
 | `discord_create_channel` | Create a `text`, `voice`, `category`, `announcement`, `stage`, or `forum` channel |
 | `discord_edit_channel` | Edit name, topic/guidelines, parent, position, slowmode, or forum tags/layout/flags |
 | `discord_set_channel_permission` | Set role (`type=0`) or member (`type=1`) allow/deny permission overwrites |
-| `discord_delete_channel_permission` | Remove a permission overwrite from a channel or category |
-| `discord_delete_channel` | Delete a channel or category |
+| `discord_delete_channel_permission` | Remove a permission overwrite from a channel or category *(blocked when `DISCORD_ALLOW_DESTRUCTIVE=false`)* |
+| `discord_delete_channel` | Delete a channel or category *(blocked when `DISCORD_ALLOW_DESTRUCTIVE=false`)* |
 | `discord_read_messages` | Read recent messages from a channel (1–100) |
 | `discord_send_message` | Send plain text and/or a formatted embed |
 | `discord_edit_message` | Edit an existing bot message or embed in place |
-| `discord_delete_message` | Delete a message from a channel |
+| `discord_delete_message` | Delete a message from a channel *(blocked when `DISCORD_ALLOW_DESTRUCTIVE=false`)* |
 | `discord_pin_message` | Pin a message in a channel |
 | `discord_unpin_message` | Unpin a message from a channel |
 | `discord_add_reaction` | Add a Unicode or custom (`name:id`) reaction emoji to a message |
@@ -151,7 +215,17 @@ If you prefer not to use a `.env` file, add `"env": { "DISCORD_BOT_TOKEN": "..."
 - **Forum `REQUIRE_TAG` (flag `16`):** Discord validates `REQUIRE_TAG` against existing tags before applying new tags in the same request. Set `available_tags` first, then send a second `discord_edit_channel` call with `flags: 16`.
 - **Onboarding Emojis:** When passing prompt options to `discord_set_onboarding`, use `emoji_name` (e.g. `"⛵"`) rather than an `emoji` object.
 
-## Least-Privilege (Non-Admin) Permissions
+## Bot Intents & Least-Privilege Permissions
+
+### Privileged Bot Intents
+
+| Intent | Required? | Notes |
+| --- | --- | --- |
+| **Presence Intent** | **No** (leave Off) | This server only uses the REST API v10 (no Gateway connection). |
+| **Server Members Intent** | **No** (leave Off) | Not needed for any of the 25 tools. |
+| **Message Content Intent** | **Optional** | Only needed if you want `discord_read_messages` to return text content from other users' messages. |
+
+### Minimal Permissions (No `Administrator` Required)
 
 `ADMINISTRATOR` is **not required**. Each tool relies solely on Discord's standard API permission checks; if a permission is missing, the tool returns a clean HTTP `403 Missing Permissions` error.
 
@@ -182,9 +256,19 @@ https://discord.com/oauth2/authorize?client_id=YOUR_CLIENT_ID&permissions=93184&
 
 ## Security Notes
 
-- **Never commit `.env`** or paste your bot token into public issues/repos.
+- **Webhook tokens are hidden by default:** `discord_list_webhooks` omits secret webhook URLs/tokens unless you explicitly pass `include_url: true`, preventing accidental token leaks into AI chat transcripts or logs.
+- **Never commit `.env`** or paste your bot token (or webhook URLs) into public issues or repositories.
 - If a token is ever exposed, reset it immediately under **Bot → Reset Token** in the Discord Developer Portal.
 - This server uses the Discord REST API v10 directly and does not open a Gateway connection or run persistently outside your MCP client session.
+
+## Test-Server Checklist
+
+Before connecting to a live community server:
+
+1. **Try on a throwaway sandbox server first** to verify your prompts, forum tags, and role layouts.
+2. **Start with safety guards on** (`DISCORD_READ_ONLY=true` for audits, or `DISCORD_ALLOW_DESTRUCTIVE=false` while configuring channels and roles).
+3. **Verify role hierarchy:** Drag the bot's role above any role you want it to manage (and below your Owner/Admin role).
+4. **Check `.env` hygiene:** Confirm `.env` is ignored by Git and never paste real tokens or webhook URLs into chat prompts.
 
 ## License
 

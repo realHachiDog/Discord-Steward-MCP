@@ -40,6 +40,7 @@ Use this guide whenever you manage a Discord server through the `discord-steward
 
 ## 6. Safety Before Destructive Actions
 
+- Respect runtime safety flags: `DISCORD_READ_ONLY=true` restricts calls to read-only inspection tools, and `DISCORD_ALLOW_DESTRUCTIVE=false` blocks delete operations (`discord_delete_role`, `discord_delete_channel`, `discord_delete_channel_permission`, `discord_delete_message`). If a tool call is blocked by either flag, explain the active safety mode to the user instead of retrying.
 - Before calling `discord_delete_role`, `discord_delete_channel`, or `discord_delete_message`, clearly summarize the exact target name, ID, and impact and ask the user for confirmation unless they explicitly requested deleting that exact item.
 - When editing live rules, info embeds, or changelogs, prefer updating the existing bot message in place with `discord_edit_message` rather than spamming duplicate messages.
 - Treat webhook URLs returned by `discord_create_webhook` or `discord_list_webhooks` (`include_url: true`) as secrets — never paste webhook tokens into public channels, issues, or repos.

@@ -160,7 +160,7 @@ async function discordRequest(method, endpoint, body, retried = false) {
   }
   const headers = {
     Authorization: `Bot ${token}`,
-    "User-Agent": "DiscordStewardMCP (1.1.0)",
+    "User-Agent": "DiscordStewardMCP (1.2.0)",
   };
   let payload;
   if (body !== undefined) {
@@ -574,7 +574,46 @@ const TOOLS = [
   },
 ];
 
+const READ_ONLY_TOOLS = new Set([
+  "discord_list_guilds",
+  "discord_get_guild_overview",
+  "discord_read_messages",
+  "discord_list_threads",
+  "discord_list_webhooks",
+  "discord_get_audit_log",
+]);
+
+const DESTRUCTIVE_TOOLS = new Set([
+  "discord_delete_role",
+  "discord_delete_channel",
+  "discord_delete_channel_permission",
+  "discord_delete_message",
+]);
+
+function parseBoolEnv(name, defaultValue) {
+  const raw = process.env[name];
+  if (raw == null || raw.trim() === "") return defaultValue;
+  const v = raw.trim().toLowerCase();
+  if (["1", "true", "yes", "on"].includes(v)) return true;
+  if (["0", "false", "no", "off"].includes(v)) return false;
+  return defaultValue;
+}
+
 async function handleTool(name, args = {}) {
+  const readOnly = parseBoolEnv("DISCORD_READ_ONLY", false);
+  const allowDestructive = parseBoolEnv("DISCORD_ALLOW_DESTRUCTIVE", true);
+
+  if (readOnly && !READ_ONLY_TOOLS.has(name)) {
+    throw new Error(
+      `Blocked by DISCORD_READ_ONLY=true: '${name}' modifies server state. Unset DISCORD_READ_ONLY or set it to false to allow write operations.`
+    );
+  }
+  if (!allowDestructive && DESTRUCTIVE_TOOLS.has(name)) {
+    throw new Error(
+      `Blocked by DISCORD_ALLOW_DESTRUCTIVE=false: '${name}' is a destructive operation. Set DISCORD_ALLOW_DESTRUCTIVE=true to allow deletions.`
+    );
+  }
+
   switch (name) {
     case "discord_list_guilds": {
       const guilds = await discordRequest("GET", "/users/@me/guilds");
@@ -891,7 +930,7 @@ rl.on("line", async (line) => {
         result: {
           protocolVersion: params?.protocolVersion ?? "2024-11-05",
           capabilities: { tools: {} },
-          serverInfo: { name: "discord-steward-mcp", version: "1.1.0" },
+          serverInfo: { name: "discord-steward-mcp", version: "1.2.0" },
         },
       });
     } else if (method === "ping") {
