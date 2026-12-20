@@ -144,6 +144,15 @@ function parseChannelType(type) {
   throw new Error(`Unknown channel type: ${type}`);
 }
 
+function buildEmbed(embed) {
+  const e = {};
+  if (embed.title) e.title = embed.title;
+  if (embed.description) e.description = embed.description;
+  if (embed.color !== undefined) e.color = parseColor(embed.color);
+  if (embed.footer) e.footer = { text: embed.footer };
+  return e;
+}
+
 async function discordRequest(method, endpoint, body, retried = false) {
   const token = process.env.DISCORD_BOT_TOKEN;
   if (!token) {
@@ -151,7 +160,7 @@ async function discordRequest(method, endpoint, body, retried = false) {
   }
   const headers = {
     Authorization: `Bot ${token}`,
-    "User-Agent": "DiscordStewardMCP (1.0.0)",
+    "User-Agent": "DiscordStewardMCP (1.1.0)",
   };
   let payload;
   if (body !== undefined) {
@@ -421,6 +430,148 @@ const TOOLS = [
       required: ["guild_id", "prompts", "default_channel_ids", "enabled"],
     },
   },
+  {
+    name: "discord_delete_channel_permission",
+    description: "Delete a permission overwrite from a channel or category for a role or member.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        channel_id: { type: "string" },
+        target_id: { type: "string", description: "Role ID or User ID" },
+      },
+      required: ["channel_id", "target_id"],
+    },
+  },
+  {
+    name: "discord_delete_message",
+    description: "Delete a message from a Discord channel.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        channel_id: { type: "string" },
+        message_id: { type: "string" },
+      },
+      required: ["channel_id", "message_id"],
+    },
+  },
+  {
+    name: "discord_unpin_message",
+    description: "Unpin a message from a Discord channel.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        channel_id: { type: "string" },
+        message_id: { type: "string" },
+      },
+      required: ["channel_id", "message_id"],
+    },
+  },
+  {
+    name: "discord_add_reaction",
+    description: "Add a reaction emoji (Unicode emoji or custom name:id) to a message.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        channel_id: { type: "string" },
+        message_id: { type: "string" },
+        emoji: { type: "string", description: "Unicode emoji (e.g. '✅') or custom 'name:id'" },
+      },
+      required: ["channel_id", "message_id", "emoji"],
+    },
+  },
+  {
+    name: "discord_list_threads",
+    description: "List active threads in a server (optionally filtered by channel_id) or archived public threads in a channel/forum.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        guild_id: { type: "string", description: "Required for active threads" },
+        channel_id: { type: "string", description: "Optional filter for active threads; required when archived=true" },
+        archived: { type: "boolean", description: "Set true to fetch archived public threads for channel_id" },
+        limit: { type: "integer", description: "1..100 (default 50, used for archived threads)" },
+      },
+    },
+  },
+  {
+    name: "discord_create_forum_post",
+    description: "Create a new forum post (thread with starter message) in a forum channel.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        channel_id: { type: "string", description: "Forum channel ID" },
+        name: { type: "string", description: "Post title" },
+        content: { type: "string", description: "Starter message text" },
+        embed: {
+          type: "object",
+          properties: {
+            title: { type: "string" },
+            description: { type: "string" },
+            color: { type: "string" },
+            footer: { type: "string" },
+          },
+        },
+        applied_tags: { type: "array", items: { type: "string" }, description: "Array of forum tag IDs" },
+        auto_archive_duration: { type: "integer", description: "Minutes: 60, 1440, 4320, or 10080" },
+      },
+      required: ["channel_id", "name"],
+    },
+  },
+  {
+    name: "discord_edit_thread",
+    description: "Edit a thread or forum post (name, archived, locked, applied_tags, auto_archive_duration, flags such as 2=PINNED, or slowmode).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        thread_id: { type: "string" },
+        name: { type: "string" },
+        archived: { type: "boolean" },
+        locked: { type: "boolean" },
+        auto_archive_duration: { type: "integer", description: "Minutes: 60, 1440, 4320, or 10080" },
+        applied_tags: { type: "array", items: { type: "string" }, description: "Array of forum tag IDs" },
+        flags: { type: "integer", description: "2 = PINNED (forum posts only)" },
+        rate_limit_per_user: { type: "integer" },
+      },
+      required: ["thread_id"],
+    },
+  },
+  {
+    name: "discord_list_webhooks",
+    description: "List webhooks in a specific channel or across an entire server (URLs omitted unless include_url=true).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        channel_id: { type: "string" },
+        guild_id: { type: "string" },
+        include_url: { type: "boolean", description: "Include secret webhook URLs (default false)" },
+      },
+    },
+  },
+  {
+    name: "discord_create_webhook",
+    description: "Create an incoming webhook in a channel and return its ID and URL.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        channel_id: { type: "string" },
+        name: { type: "string" },
+      },
+      required: ["channel_id", "name"],
+    },
+  },
+  {
+    name: "discord_get_audit_log",
+    description: "Read recent Discord server audit log entries.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        guild_id: { type: "string" },
+        user_id: { type: "string" },
+        action_type: { type: "integer" },
+        limit: { type: "integer", description: "1..100 (default 25)" },
+      },
+      required: ["guild_id"],
+    },
+  },
 ];
 
 async function handleTool(name, args = {}) {
@@ -461,6 +612,14 @@ async function handleTool(name, args = {}) {
           parent_id: c.parent_id ?? null,
           position: c.position,
           topic: c.topic ?? null,
+          available_tags: c.available_tags?.length
+            ? c.available_tags.map((t) => ({
+                id: t.id,
+                name: t.name,
+                emoji_name: t.emoji_name ?? null,
+                moderated: Boolean(t.moderated),
+              }))
+            : undefined,
           permission_overwrites: (c.permission_overwrites ?? []).map((ow) => ({
             id: ow.id,
             type: ow.type === 0 ? "role" : "member",
@@ -549,28 +708,14 @@ async function handleTool(name, args = {}) {
     case "discord_send_message": {
       const body = {};
       if (args.content) body.content = args.content;
-      if (args.embed) {
-        const e = {};
-        if (args.embed.title) e.title = args.embed.title;
-        if (args.embed.description) e.description = args.embed.description;
-        if (args.embed.color !== undefined) e.color = parseColor(args.embed.color);
-        if (args.embed.footer) e.footer = { text: args.embed.footer };
-        body.embeds = [e];
-      }
+      if (args.embed) body.embeds = [buildEmbed(args.embed)];
       const m = await discordRequest("POST", `/channels/${args.channel_id}/messages`, body);
       return { id: m.id, channel_id: m.channel_id };
     }
     case "discord_edit_message": {
       const body = {};
       if (args.content !== undefined) body.content = args.content;
-      if (args.embed) {
-        const e = {};
-        if (args.embed.title) e.title = args.embed.title;
-        if (args.embed.description) e.description = args.embed.description;
-        if (args.embed.color !== undefined) e.color = parseColor(args.embed.color);
-        if (args.embed.footer) e.footer = { text: args.embed.footer };
-        body.embeds = [e];
-      }
+      if (args.embed) body.embeds = [buildEmbed(args.embed)];
       const m = await discordRequest("PATCH", `/channels/${args.channel_id}/messages/${args.message_id}`, body);
       return { id: m.id, channel_id: m.channel_id };
     }
@@ -584,6 +729,137 @@ async function handleTool(name, args = {}) {
         mode: args.mode ?? 0,
       };
       return discordRequest("PUT", `/guilds/${args.guild_id}/onboarding`, body);
+    }
+    case "discord_delete_channel_permission":
+      return discordRequest("DELETE", `/channels/${args.channel_id}/permissions/${args.target_id}`);
+    case "discord_delete_message":
+      return discordRequest("DELETE", `/channels/${args.channel_id}/messages/${args.message_id}`);
+    case "discord_unpin_message":
+      return discordRequest("DELETE", `/channels/${args.channel_id}/pins/${args.message_id}`);
+    case "discord_add_reaction":
+      return discordRequest(
+        "PUT",
+        `/channels/${args.channel_id}/messages/${args.message_id}/reactions/${encodeURIComponent(args.emoji)}/@me`
+      );
+    case "discord_list_threads": {
+      let threads;
+      if (args.archived) {
+        if (!args.channel_id) {
+          throw new Error("channel_id is required when archived=true.");
+        }
+        const limit = Math.max(1, Math.min(100, args.limit ?? 50));
+        const data = await discordRequest("GET", `/channels/${args.channel_id}/threads/archived/public?limit=${limit}`);
+        threads = data.threads ?? [];
+      } else {
+        if (!args.guild_id) {
+          throw new Error("guild_id is required to list active threads (or pass archived=true with channel_id).");
+        }
+        const data = await discordRequest("GET", `/guilds/${args.guild_id}/threads/active`);
+        threads = data.threads ?? [];
+        if (args.channel_id) {
+          threads = threads.filter((t) => t.parent_id === args.channel_id);
+        }
+      }
+      return threads.map((t) => ({
+        id: t.id,
+        name: t.name,
+        parent_id: t.parent_id ?? null,
+        owner_id: t.owner_id ?? null,
+        archived: Boolean(t.thread_metadata?.archived),
+        locked: Boolean(t.thread_metadata?.locked),
+        applied_tags: t.applied_tags ?? [],
+        message_count: t.message_count ?? null,
+        archive_timestamp: t.thread_metadata?.archive_timestamp ?? null,
+      }));
+    }
+    case "discord_create_forum_post": {
+      if (!args.content && !args.embed) {
+        throw new Error("At least content or embed is required to create a forum post.");
+      }
+      const message = {};
+      if (args.content) message.content = args.content;
+      if (args.embed) message.embeds = [buildEmbed(args.embed)];
+      const body = { name: args.name, message };
+      if (args.applied_tags !== undefined) body.applied_tags = args.applied_tags;
+      if (args.auto_archive_duration !== undefined) body.auto_archive_duration = args.auto_archive_duration;
+      const t = await discordRequest("POST", `/channels/${args.channel_id}/threads`, body);
+      return {
+        id: t.id,
+        name: t.name,
+        parent_id: t.parent_id ?? null,
+        applied_tags: t.applied_tags ?? [],
+      };
+    }
+    case "discord_edit_thread": {
+      const body = {};
+      if (args.name !== undefined) body.name = args.name;
+      if (args.archived !== undefined) body.archived = args.archived;
+      if (args.locked !== undefined) body.locked = args.locked;
+      if (args.auto_archive_duration !== undefined) body.auto_archive_duration = args.auto_archive_duration;
+      if (args.applied_tags !== undefined) body.applied_tags = args.applied_tags;
+      if (args.flags !== undefined) body.flags = args.flags;
+      if (args.rate_limit_per_user !== undefined) body.rate_limit_per_user = args.rate_limit_per_user;
+      const t = await discordRequest("PATCH", `/channels/${args.thread_id}`, body);
+      return {
+        id: t.id,
+        name: t.name,
+        archived: Boolean(t.thread_metadata?.archived),
+        locked: Boolean(t.thread_metadata?.locked),
+        applied_tags: t.applied_tags ?? [],
+        flags: t.flags ?? 0,
+      };
+    }
+    case "discord_list_webhooks": {
+      let hooks;
+      if (args.channel_id) {
+        hooks = await discordRequest("GET", `/channels/${args.channel_id}/webhooks`);
+      } else if (args.guild_id) {
+        hooks = await discordRequest("GET", `/guilds/${args.guild_id}/webhooks`);
+      } else {
+        throw new Error("Either channel_id or guild_id is required to list webhooks.");
+      }
+      return hooks.map((w) => {
+        const entry = {
+          id: w.id,
+          name: w.name,
+          channel_id: w.channel_id ?? null,
+          guild_id: w.guild_id ?? null,
+          type: w.type,
+          has_token: Boolean(w.token),
+        };
+        if (args.include_url && w.token) {
+          entry.url = w.url ?? `https://discord.com/api/webhooks/${w.id}/${w.token}`;
+        }
+        return entry;
+      });
+    }
+    case "discord_create_webhook": {
+      const w = await discordRequest("POST", `/channels/${args.channel_id}/webhooks`, { name: args.name });
+      return {
+        id: w.id,
+        name: w.name,
+        channel_id: w.channel_id ?? null,
+        url: w.url ?? (w.token ? `https://discord.com/api/webhooks/${w.id}/${w.token}` : null),
+      };
+    }
+    case "discord_get_audit_log": {
+      const limit = Math.max(1, Math.min(100, args.limit ?? 25));
+      const qs = new URLSearchParams({ limit: String(limit) });
+      if (args.user_id !== undefined) qs.set("user_id", String(args.user_id));
+      if (args.action_type !== undefined) qs.set("action_type", String(args.action_type));
+      const data = await discordRequest("GET", `/guilds/${args.guild_id}/audit-logs?${qs.toString()}`);
+      const userMap = new Map((data.users ?? []).map((u) => [u.id, u.username]));
+      return {
+        entries: (data.audit_log_entries ?? []).map((e) => ({
+          id: e.id,
+          action_type: e.action_type,
+          user_id: e.user_id ?? null,
+          user: e.user_id ? (userMap.get(e.user_id) ?? null) : null,
+          target_id: e.target_id ?? null,
+          reason: e.reason ?? null,
+          changes: e.changes ?? [],
+        })),
+      };
     }
     default:
       throw new Error(`Unknown tool: ${name}`);
@@ -615,7 +891,7 @@ rl.on("line", async (line) => {
         result: {
           protocolVersion: params?.protocolVersion ?? "2024-11-05",
           capabilities: { tools: {} },
-          serverInfo: { name: "discord-steward-mcp", version: "1.0.0" },
+          serverInfo: { name: "discord-steward-mcp", version: "1.1.0" },
         },
       });
     } else if (method === "ping") {

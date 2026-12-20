@@ -1,7 +1,7 @@
 {
   "name": "discord-steward",
   "displayName": "Discord Steward",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Zero-dependency Discord server administration plugin: manage roles, channels, human-readable permissions, forums, embeds, and Community Onboarding.",
   "author": {
     "name": "realHachiDog",

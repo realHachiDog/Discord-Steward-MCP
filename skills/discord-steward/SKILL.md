@@ -24,6 +24,8 @@ Use this guide whenever you manage a Discord server through the `discord-steward
 - Always configure forums in **two sequential `discord_edit_channel` calls**:
   1. Set `topic` (post guidelines), `available_tags`, and layout options first.
   2. Send a second `discord_edit_channel` call with `flags: 16` only after at least one tag exists.
+- When creating or editing forum posts (`discord_create_forum_post`, `discord_edit_thread`), look up exact tag IDs from `available_tags` returned by `discord_get_guild_overview` before passing `applied_tags`.
+- To pin a forum post, pass `flags: 2` (`PINNED`) to `discord_edit_thread`.
 
 ## 4. Community Onboarding Emojis
 
@@ -38,6 +40,7 @@ Use this guide whenever you manage a Discord server through the `discord-steward
 
 ## 6. Safety Before Destructive Actions
 
-- Before calling `discord_delete_role` or `discord_delete_channel`, clearly summarize the exact target name, ID, and impact and ask the user for confirmation unless they explicitly requested deleting that exact item.
+- Before calling `discord_delete_role`, `discord_delete_channel`, or `discord_delete_message`, clearly summarize the exact target name, ID, and impact and ask the user for confirmation unless they explicitly requested deleting that exact item.
 - When editing live rules, info embeds, or changelogs, prefer updating the existing bot message in place with `discord_edit_message` rather than spamming duplicate messages.
+- Treat webhook URLs returned by `discord_create_webhook` or `discord_list_webhooks` (`include_url: true`) as secrets — never paste webhook tokens into public channels, issues, or repos.
 - Never print, echo, or commit `DISCORD_BOT_TOKEN` or `.env` contents.

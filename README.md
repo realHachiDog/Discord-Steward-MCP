@@ -6,7 +6,7 @@ Zero-dependency Node.js **Model Context Protocol (MCP)** server for full Discord
 
 - **Single file, zero dependencies:** Pure Node.js ESM (`index.mjs`), no `npm install` or `node_modules` required.
 - **Human-readable permissions:** Decodes and encodes Discord permission bitfields using `BigInt` (e.g. `VIEW_CHANNEL`, `SEND_MESSAGES`, `MANAGE_THREADS`) instead of raw integers.
-- **Real server administration:** Beyond sending messages, manages roles, categories, channels, per-channel overwrites, Forum guidelines/tags, embed editing/pinning, and Community Onboarding.
+- **Real server administration:** Manages roles, categories, channels, per-channel overwrites, Forum guidelines/tags/posts, threads, embeds, reactions, webhooks, audit logs, and Community Onboarding.
 - **Built-in rate-limit handling:** Automatically retries once on HTTP `429` responses using Discord's `retry_after`.
 - **Works with any stdio MCP client:** Antigravity, Claude Desktop, Cursor, Windsurf, and more.
 
@@ -115,12 +115,12 @@ On Windows, use escaped backslashes and the full path to `node.exe` if `node` is
 
 If you prefer not to use a `.env` file, add `"env": { "DISCORD_BOT_TOKEN": "..." }` to the server entry.
 
-## Available Tools (15)
+## Available Tools (25)
 
 | Tool | Description |
 | --- | --- |
 | `discord_list_guilds` | List all Discord servers the bot is a member of |
-| `discord_get_guild_overview` | Fetch server metadata, roles (decoded permissions), and channels (with overwrites) |
+| `discord_get_guild_overview` | Fetch server metadata, roles (decoded permissions), and channels (with overwrites and forum tag IDs) |
 | `discord_create_role` | Create a role with hex color, permission names, hoist, and mentionable flags |
 | `discord_edit_role` | Update a role's name, color, permissions, hoist, or mentionable flags |
 | `discord_delete_role` | Delete a role |
@@ -128,11 +128,21 @@ If you prefer not to use a `.env` file, add `"env": { "DISCORD_BOT_TOKEN": "..."
 | `discord_create_channel` | Create a `text`, `voice`, `category`, `announcement`, `stage`, or `forum` channel |
 | `discord_edit_channel` | Edit name, topic/guidelines, parent, position, slowmode, or forum tags/layout/flags |
 | `discord_set_channel_permission` | Set role (`type=0`) or member (`type=1`) allow/deny permission overwrites |
+| `discord_delete_channel_permission` | Remove a permission overwrite from a channel or category |
 | `discord_delete_channel` | Delete a channel or category |
 | `discord_read_messages` | Read recent messages from a channel (1–100) |
 | `discord_send_message` | Send plain text and/or a formatted embed |
 | `discord_edit_message` | Edit an existing bot message or embed in place |
+| `discord_delete_message` | Delete a message from a channel |
 | `discord_pin_message` | Pin a message in a channel |
+| `discord_unpin_message` | Unpin a message from a channel |
+| `discord_add_reaction` | Add a Unicode or custom (`name:id`) reaction emoji to a message |
+| `discord_list_threads` | List active server threads or archived public threads in a channel/forum |
+| `discord_create_forum_post` | Create a new forum post with starter text/embed and optional `applied_tags` |
+| `discord_edit_thread` | Update a thread/forum post (`name`, `archived`, `locked`, `applied_tags`, `flags`, slowmode) |
+| `discord_list_webhooks` | List channel or server webhooks (tokens/URLs omitted unless `include_url=true`) |
+| `discord_create_webhook` | Create an incoming webhook in a channel and return its ID and URL |
+| `discord_get_audit_log` | Read recent server audit log entries with resolved usernames |
 | `discord_set_onboarding` | Configure and enable/disable Discord Community Onboarding prompts & default channels |
 
 ## Discord API Tips
@@ -149,9 +159,13 @@ If you prefer not to use a `.env` file, add `"env": { "DISCORD_BOT_TOKEN": "..."
 | --- | --- |
 | Read messages (`discord_read_messages`) | `VIEW_CHANNEL`, `READ_MESSAGE_HISTORY` *(+ Message Content Intent)* |
 | Send / edit messages & embeds (`discord_send_message`, `discord_edit_message`) | `VIEW_CHANNEL`, `SEND_MESSAGES`, `EMBED_LINKS` |
-| Pin messages (`discord_pin_message`) | `MANAGE_MESSAGES` |
+| Pin / unpin / delete other users' messages (`discord_pin_message`, `discord_unpin_message`, `discord_delete_message`) | `MANAGE_MESSAGES` |
+| Add reactions (`discord_add_reaction`) | `VIEW_CHANNEL`, `READ_MESSAGE_HISTORY`, `ADD_REACTIONS` |
+| List / create / edit threads & forum posts | `CREATE_PUBLIC_THREADS`, `SEND_MESSAGES_IN_THREADS`, `MANAGE_THREADS` |
 | Create / edit / delete channels & forums | `MANAGE_CHANNELS` |
-| Manage roles & channel overwrites | `MANAGE_ROLES` |
+| Manage roles & channel overwrites (`discord_set_channel_permission`, `discord_delete_channel_permission`) | `MANAGE_ROLES` |
+| List / create webhooks (`discord_list_webhooks`, `discord_create_webhook`) | `MANAGE_WEBHOOKS` |
+| Read audit log (`discord_get_audit_log`) | `VIEW_AUDIT_LOG` |
 | Configure Community Onboarding (`discord_set_onboarding`) | `MANAGE_GUILD` *(+ `MANAGE_ROLES`, `MANAGE_CHANNELS`)* |
 
 For a minimal read/post/embed/pin-only bot, you can invite it with `permissions=93184`:
