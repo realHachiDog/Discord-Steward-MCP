@@ -1,8 +1,14 @@
 #!/usr/bin/env node
+import crypto from "node:crypto";
 import fs from "node:fs";
+import http from "node:http";
 import path from "node:path";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
+
+const SERVER_NAME = "discord-steward-mcp";
+const SERVER_VERSION = "1.3.0";
+const MAX_HTTP_BODY_BYTES = 1024 * 1024;
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const API_BASE = "https://discord.com/api/v10";
@@ -160,7 +166,7 @@ async function discordRequest(method, endpoint, body, retried = false) {
   }
   const headers = {
     Authorization: `Bot ${token}`,
-    "User-Agent": "DiscordStewardMCP (1.2.0)",
+    "User-Agent": `DiscordStewardMCP (${SERVER_VERSION})`,
   };
   let payload;
   if (body !== undefined) {
@@ -905,56 +911,260 @@ async function handleTool(name, args = {}) {
   }
 }
 
-function send(msg) {
-  process.stdout.write(`${JSON.stringify(msg)}\n`);
-}
-
-const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
-rl.on("line", async (line) => {
-  const trimmed = line.trim();
-  if (!trimmed) return;
-  let req;
-  try {
-    req = JSON.parse(trimmed);
-  } catch {
-    return;
+async function processJsonRpc(req) {
+  if (!req || typeof req !== "object") {
+    return { jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid Request" } };
   }
   const { id, method, params } = req;
-  if (method === "notifications/initialized" || id === undefined) return;
+  if (method === "notifications/initialized" || id === undefined) return null;
 
   try {
     if (method === "initialize") {
-      send({
+      return {
         jsonrpc: "2.0",
         id,
         result: {
           protocolVersion: params?.protocolVersion ?? "2024-11-05",
           capabilities: { tools: {} },
-          serverInfo: { name: "discord-steward-mcp", version: "1.2.0" },
+          serverInfo: { name: SERVER_NAME, version: SERVER_VERSION },
         },
-      });
-    } else if (method === "ping") {
-      send({ jsonrpc: "2.0", id, result: {} });
-    } else if (method === "tools/list") {
-      send({ jsonrpc: "2.0", id, result: { tools: TOOLS } });
-    } else if (method === "tools/call") {
+      };
+    }
+    if (method === "ping") {
+      return { jsonrpc: "2.0", id, result: {} };
+    }
+    if (method === "tools/list") {
+      return { jsonrpc: "2.0", id, result: { tools: TOOLS } };
+    }
+    if (method === "tools/call") {
       const result = await handleTool(params?.name, params?.arguments);
-      send({
+      return {
         jsonrpc: "2.0",
         id,
         result: { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] },
-      });
-    } else {
-      send({ jsonrpc: "2.0", id, error: { code: -32601, message: `Method not found: ${method}` } });
+      };
     }
+    return { jsonrpc: "2.0", id, error: { code: -32601, message: `Method not found: ${method}` } };
   } catch (err) {
-    send({
+    return {
       jsonrpc: "2.0",
       id,
       result: {
         isError: true,
         content: [{ type: "text", text: String(err?.message ?? err) }],
       },
-    });
+    };
   }
-});
+}
+
+function startStdio() {
+  const send = (msg) => {
+    process.stdout.write(`${JSON.stringify(msg)}\n`);
+  };
+  const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+  rl.on("line", async (line) => {
+    const trimmed = line.trim();
+    if (!trimmed) return;
+    let req;
+    try {
+      req = JSON.parse(trimmed);
+    } catch {
+      return;
+    }
+    const resp = await processJsonRpc(req);
+    if (resp !== null) send(resp);
+  });
+}
+
+function verifyBearerToken(authHeader, expectedToken) {
+  if (typeof authHeader !== "string" || !authHeader.startsWith("Bearer ")) return false;
+  const provided = Buffer.from(authHeader.slice(7).trim(), "utf8");
+  const expected = Buffer.from(expectedToken, "utf8");
+  if (provided.length !== expected.length) return false;
+  return crypto.timingSafeEqual(provided, expected);
+}
+
+function readHttpBody(req, maxBytes) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    let aborted = false;
+    req.on("data", (chunk) => {
+      if (aborted) return;
+      total += chunk.length;
+      if (total > maxBytes) {
+        aborted = true;
+        const err = new Error("Payload Too Large");
+        err.statusCode = 413;
+        reject(err);
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => {
+      if (!aborted) resolve(Buffer.concat(chunks).toString("utf8"));
+    });
+    req.on("error", (err) => {
+      if (!aborted) reject(err);
+    });
+  });
+}
+
+function setCorsHeaders(res) {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, Mcp-Session-Id");
+}
+
+function sendJson(res, statusCode, payload, extraHeaders = {}) {
+  const body = JSON.stringify(payload);
+  res.writeHead(statusCode, {
+    "Content-Type": "application/json",
+    "Content-Length": Buffer.byteLength(body, "utf8"),
+    ...extraHeaders,
+  });
+  res.end(body);
+}
+
+function startHttpServer({ host, port }) {
+  const authToken = process.env.MCP_AUTH_TOKEN?.trim() ?? "";
+  const allowUnauth = parseBoolEnv("MCP_ALLOW_UNAUTHENTICATED", false);
+
+  if (!authToken && !allowUnauth) {
+    console.error(
+      "Error: MCP_AUTH_TOKEN is required when running in HTTP mode. " +
+        "Set MCP_AUTH_TOKEN to a strong random secret (or set MCP_ALLOW_UNAUTHENTICATED=true only on an isolated trusted network)."
+    );
+    process.exit(1);
+  }
+
+  const server = http.createServer(async (req, res) => {
+    const urlPath = (req.url ?? "/").split("?")[0];
+
+    if (req.method === "GET" && urlPath === "/health") {
+      return sendJson(res, 200, {
+        status: "ok",
+        server: SERVER_NAME,
+        version: SERVER_VERSION,
+        tools: TOOLS.length,
+      });
+    }
+
+    if (urlPath === "/mcp") {
+      setCorsHeaders(res);
+
+      if (req.method === "OPTIONS") {
+        res.writeHead(204);
+        res.end();
+        return;
+      }
+
+      if (req.method === "GET") {
+        return sendJson(
+          res,
+          405,
+          { error: "Use POST /mcp for Streamable HTTP JSON-RPC requests." },
+          { Allow: "POST, OPTIONS" }
+        );
+      }
+
+      if (req.method !== "POST") {
+        return sendJson(res, 405, { error: "Method Not Allowed" }, { Allow: "POST, OPTIONS" });
+      }
+
+      if (authToken && !verifyBearerToken(req.headers.authorization, authToken)) {
+        return sendJson(res, 401, { error: "Unauthorized" });
+      }
+
+      let rawBody;
+      try {
+        rawBody = await readHttpBody(req, MAX_HTTP_BODY_BYTES);
+      } catch (err) {
+        if (err?.statusCode === 413) {
+          return sendJson(res, 413, { error: "Payload Too Large (max 1 MB)" });
+        }
+        return sendJson(res, 400, { error: "Failed to read request body" });
+      }
+
+      let payload;
+      try {
+        payload = JSON.parse(rawBody);
+      } catch {
+        return sendJson(res, 400, {
+          jsonrpc: "2.0",
+          id: null,
+          error: { code: -32700, message: "Parse error" },
+        });
+      }
+
+      if (Array.isArray(payload)) {
+        const responses = [];
+        for (const item of payload) {
+          const resp = await processJsonRpc(item);
+          if (resp !== null) responses.push(resp);
+        }
+        if (responses.length === 0) {
+          res.writeHead(202);
+          res.end();
+          return;
+        }
+        return sendJson(res, 200, responses);
+      }
+
+      const resp = await processJsonRpc(payload);
+      if (resp === null) {
+        res.writeHead(202);
+        res.end();
+        return;
+      }
+      return sendJson(res, 200, resp);
+    }
+
+    return sendJson(res, 404, { error: "Not Found" });
+  });
+
+  server.listen(port, host, () => {
+    const authLabel = authToken ? "Bearer auth enabled" : "UNAUTHENTICATED";
+    console.error(
+      `Discord Steward MCP v${SERVER_VERSION} listening on http://${host}:${port}/mcp (${authLabel}, ${TOOLS.length} tools)`
+    );
+  });
+}
+
+function parseCliArgs(argv) {
+  let httpMode = Boolean(process.env.MCP_HTTP_PORT);
+  let port = process.env.MCP_HTTP_PORT ? Number(process.env.MCP_HTTP_PORT) : 3000;
+  let host = process.env.MCP_HTTP_HOST?.trim() || "127.0.0.1";
+
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === "--http") {
+      httpMode = true;
+    } else if (arg === "--port" && argv[i + 1] !== undefined) {
+      httpMode = true;
+      port = Number(argv[++i]);
+    } else if (arg.startsWith("--port=")) {
+      httpMode = true;
+      port = Number(arg.slice("--port=".length));
+    } else if (arg === "--host" && argv[i + 1] !== undefined) {
+      host = argv[++i];
+    } else if (arg.startsWith("--host=")) {
+      host = arg.slice("--host=".length);
+    }
+  }
+
+  if (httpMode && (!Number.isInteger(port) || port < 1 || port > 65535)) {
+    console.error(`Error: Invalid HTTP port '${port}'. Must be an integer between 1 and 65535.`);
+    process.exit(1);
+  }
+
+  return { httpMode, host, port };
+}
+
+const { httpMode, host, port } = parseCliArgs(process.argv.slice(2));
+if (httpMode) {
+  startHttpServer({ host, port });
+} else {
+  startStdio();
+}

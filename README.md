@@ -6,6 +6,7 @@ Zero-dependency Node.js **Model Context Protocol (MCP)** server and **Antigravit
 
 - **Zero-install `npx` launch:** Run directly from GitHub with a single `npx` command — no clone or build step required.
 - **Single file, zero dependencies:** Pure Node.js ESM (`index.mjs`), no `node_modules` bloat.
+- **Dual transport (stdio + Streamable HTTP):** Works locally in Antigravity / Claude Desktop / Cursor / VS Code **and** over `POST /mcp` (with mandatory Bearer token auth) for browser AI clients like **ChatGPT Web** and **Claude Web**.
 - **Human-readable permissions:** Decodes and encodes Discord permission bitfields using `BigInt` (e.g. `VIEW_CHANNEL`, `SEND_MESSAGES`, `MANAGE_THREADS`) instead of raw integers.
 - **Real server administration:** Manages roles, categories, channels, per-channel overwrites, Forum guidelines/tags/posts, threads, embeds, reactions, webhooks, audit logs, and Community Onboarding.
 - **Built-in safety modes:** Guard production servers with `DISCORD_READ_ONLY=true` and `DISCORD_ALLOW_DESTRUCTIVE=false`.
@@ -169,6 +170,35 @@ cp .env.example .env
 ```
 
 *(On Windows, use escaped backslashes and the full path to `node.exe` if `node` is not in your GUI app's `PATH`, e.g. `C:\\Program Files\\nodejs\\node.exe`.)*
+
+#### Option F: ChatGPT Web / Claude Web (Streamable HTTP + Tunnel)
+
+No hosted server is required — run the built-in **Streamable HTTP** endpoint (`POST /mcp`) on your own machine with Bearer authentication and expose it through a free tunnel:
+
+1. Start the server locally with a strong random `MCP_AUTH_TOKEN`:
+
+   ```bash
+   DISCORD_BOT_TOKEN=your_bot_token \
+   MCP_AUTH_TOKEN=replace_with_a_long_random_secret \
+   DISCORD_ALLOW_DESTRUCTIVE=false \
+   MCP_HTTP_PORT=3000 \
+   node index.mjs
+   ```
+
+   *(CLI flags also work: `node index.mjs --http --port 3000 --host 127.0.0.1`.)*
+
+2. Expose `http://127.0.0.1:3000` over HTTPS using a tunnel such as Cloudflare Quick Tunnel, ngrok, or ChatGPT's built-in **Tunnel** tab:
+
+   ```bash
+   cloudflared tunnel --url http://127.0.0.1:3000
+   ```
+
+3. In **ChatGPT → Plugins / Add custom MCP server**, enter:
+   - **URL:** `https://<your-tunnel-url>/mcp`
+   - **Auth:** Bearer token matching your `MCP_AUTH_TOKEN`
+   - **Health check:** `GET https://<your-tunnel-url>/health`
+
+*(HTTP mode refuses to start without `MCP_AUTH_TOKEN` unless you explicitly set `MCP_ALLOW_UNAUTHENTICATED=true` on a trusted private network.)*
 
 ## Safety Modes
 
