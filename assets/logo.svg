@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Discord Steward logo">
+  <defs>
+    <linearGradient id="shieldGrad" x1="20" y1="14" x2="108" y2="114" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6B77F8"/>
+      <stop offset="100%" stop-color="#4752C4"/>
+    </linearGradient>
+  </defs>
+  <!-- Shield base kept inside ~10% safe margin (13..115) -->
+  <path
+    d="M64 14 L104 28 V60 C104 86.5 85.8 104.2 64 114 C42.2 104.2 24 86.5 24 60 V28 Z"
+    fill="url(#shieldGrad)"
+    stroke="#FFFFFF"
+    stroke-opacity="0.22"
+    stroke-width="2"
+    stroke-linejoin="round"
+  />
+  <!-- Inner subtle rim -->
+  <path
+    d="M64 21 L97 32.5 V59.5 C97 81.8 81.8 97.1 64 106 C46.2 97.1 31 81.8 31 59.5 V32.5 Z"
+    fill="none"
+    stroke="#99AAB5"
+    stroke-opacity="0.35"
+    stroke-width="1.5"
+    stroke-linejoin="round"
+  />
+  <!-- Geometric steward crown -->
+  <path
+    d="M40 72 L44 47 L56 58 L64 42 L72 58 L84 47 L88 72 Z"
+    fill="#FFFFFF"
+    stroke="#FFFFFF"
+    stroke-width="2"
+    stroke-linejoin="round"
+  />
+  <!-- Crown band -->
+  <rect x="40" y="76" width="48" height="7" rx="3.5" fill="#FFFFFF"/>
+  <!-- Accent gems -->
+  <circle cx="64" cy="42" r="3" fill="#FFFFFF"/>
+  <circle cx="52" cy="79.5" r="1.8" fill="#5865F2"/>
+  <circle cx="64" cy="79.5" r="2.2" fill="#5865F2"/>
+  <circle cx="76" cy="79.5" r="1.8" fill="#5865F2"/>
+  <!-- Subtle key/check foundation dot -->
+  <path
+    d="M54 91 H74"
+    stroke="#99AAB5"
+    stroke-width="3"
+    stroke-linecap="round"
+  />
+</svg>

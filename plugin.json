@@ -1,0 +1,21 @@
+{
+  "name": "discord-steward",
+  "displayName": "Discord Steward",
+  "version": "1.0.0",
+  "description": "Zero-dependency Discord server administration plugin: manage roles, channels, human-readable permissions, forums, embeds, and Community Onboarding.",
+  "author": {
+    "name": "realHachiDog",
+    "url": "https://github.com/realHachiDog"
+  },
+  "homepage": "https://github.com/realHachiDog/Discord-Steward-MCP",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/realHachiDog/Discord-Steward-MCP.git"
+  },
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "List my Discord servers and audit the role hierarchy and channel permissions",
+    "Set up a Bug Report forum channel with guidelines, tags, and required tags",
+    "Configure Discord Community Onboarding prompts and default channels"
+  ]
+}

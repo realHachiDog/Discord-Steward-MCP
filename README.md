@@ -17,7 +17,23 @@ Zero-dependency Node.js **Model Context Protocol (MCP)** server for full Discord
 
 ## Quick Start
 
-### 1. Create & Invite a Discord Bot
+### Installing with an AI Agent
+
+Paste this into Antigravity, Claude Code, Cursor, or Windsurf:
+
+> Clone `https://github.com/realHachiDog/Discord-Steward-MCP.git`, verify it with `node --check index.mjs`, copy `.env.example` to `.env` (leave the token placeholder for me to fill in), and register `index.mjs` as a stdio MCP server named `discord-steward`.
+
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/realHachiDog/Discord-Steward-MCP.git
+cd Discord-Steward-MCP
+node --check index.mjs
+```
+
+No `npm install` or build step is required.
+
+### 2. Create & Invite a Discord Bot
 
 1. Go to the [Discord Developer Portal](https://discord.com/developers/applications) and create a **New Application**.
 2. Open the **Bot** tab, copy your **Bot Token**, and (if you want to read message contents) enable **Message Content Intent**.
@@ -29,7 +45,7 @@ Zero-dependency Node.js **Model Context Protocol (MCP)** server for full Discord
 
    *(Permission `8` is `Administrator`. You can narrow permissions after initial setup if preferred.)*
 
-### 2. Configure Your Token
+### 3. Configure Your Token
 
 Either copy `.env.example` to `.env` next to `index.mjs`:
 
@@ -43,9 +59,35 @@ DISCORD_BOT_TOKEN=your_discord_bot_token_here
 
 Or pass `DISCORD_BOT_TOKEN` directly through your MCP client's `env` block.
 
-### 3. Add to Your MCP Client
+### 4. Add to Your MCP Client
 
-#### Antigravity / Cursor / Claude Desktop
+#### Option A: Antigravity Plugin (Recommended for Antigravity IDE)
+
+This repository doubles as a native **Antigravity Plugin** (`plugin.json`, `mcp_config.json`, `assets/logo.svg`, and the bundled `skills/discord-steward/SKILL.md` guide covering Discord API quirks and safe server administration).
+
+Clone it straight into your Antigravity plugins folder:
+
+- **macOS / Linux:**
+
+  ```bash
+  git clone https://github.com/realHachiDog/Discord-Steward-MCP.git ~/.gemini/config/plugins/discord-steward
+  cd ~/.gemini/config/plugins/discord-steward
+  cp .env.example .env
+  ```
+
+- **Windows (PowerShell):**
+
+  ```powershell
+  git clone https://github.com/realHachiDog/Discord-Steward-MCP.git "$env:USERPROFILE\.gemini\config\plugins\discord-steward"
+  cd "$env:USERPROFILE\.gemini\config\plugins\discord-steward"
+  Copy-Item .env.example .env
+  ```
+
+Add your `DISCORD_BOT_TOKEN` to `.env`, then open **Plugins / Customizations** in Antigravity to enable or disable **Discord Steward** in one click (no need to edit your global `mcp_config.json`).
+
+*(On Windows, if `node` is not in Antigravity's GUI `PATH`, update `"command"` in the plugin's `mcp_config.json` to the full path of `node.exe`, e.g. `C:\\Program Files\\nodejs\\node.exe`.)*
+
+#### Option B: Generic MCP Client (Antigravity / Cursor / Claude Desktop)
 
 ```json
 {
