@@ -32,6 +32,12 @@ Tool chain: `discord_list_guilds` → `discord_get_audit_log` (`limit: 20`) — 
 
 Tool chain: `discord_create_webhook` (returns URL once for your CI secret) → `discord_list_webhooks` (`include_url: false` by default).
 
+## What It Does Not Do
+
+- **No persistent Gateway bot daemon:** Pure Discord REST API v10 — no WebSocket session, real-time message listeners, or always-on background process.
+- **No voice audio:** Does not stream audio or manage live voice connections.
+- **No member kick/ban/timeout moderation:** Focused on server architecture (roles, channels, permissions, forums, threads, embeds, webhooks, onboarding, and audit logs).
+
 ## Requirements
 
 - **Node.js 18+** (uses built-in `fetch`, `node:fs`, `node:path`, `node:readline`)
@@ -55,13 +61,15 @@ Paste this into Antigravity, Claude Code, Cursor, or Windsurf:
 
 1. Go to the [Discord Developer Portal](https://discord.com/developers/applications) and create a **New Application**.
 2. Open the **Bot** tab, copy your **Bot Token**, and (only if you want to read other users' message text) enable **Message Content Intent**.
-3. Invite the bot to your server using this URL (replace `YOUR_CLIENT_ID` with your Application ID):
+3. Invite the bot to your server using the invite URL below (replace `YOUR_CLIENT_ID` with your Application ID):
 
-   ```text
-   https://discord.com/oauth2/authorize?client_id=YOUR_CLIENT_ID&permissions=8&integration_type=0&scope=bot
-   ```
+   - **Initial full-server bootstrap only (`permissions=8`, `Administrator`)** — narrow permissions afterward once your roles/channels are set up:
 
-   *(Permission `8` is `Administrator` for full setup. See [Bot Intents & Least-Privilege Permissions](#bot-intents--least-privilege-permissions) below for non-admin setups.)*
+     ```text
+     https://discord.com/oauth2/authorize?client_id=YOUR_CLIENT_ID&permissions=8&integration_type=0&scope=bot
+     ```
+
+   - **Least-privilege alternative (`permissions=93184`)** — read/post/embed/pin only, no `Administrator`. See [Bot Intents & Least-Privilege Permissions](#bot-intents--least-privilege-permissions) for the full breakdown.
 
 ### 2. Add to Your MCP Client
 
@@ -199,6 +207,9 @@ No hosted server is required — run the built-in **Streamable HTTP** endpoint (
    - **Health check:** `GET https://<your-tunnel-url>/health`
 
 *(HTTP mode refuses to start without `MCP_AUTH_TOKEN` unless you explicitly set `MCP_ALLOW_UNAUTHENTICATED=true` on a trusted private network.)*
+
+- **CORS & binding:** Binds to `127.0.0.1` by default; `OPTIONS /mcp` returns `Access-Control-Allow-Origin: *` for browser MCP clients, while access is gated by constant-time `Authorization: Bearer <MCP_AUTH_TOKEN>`.
+- **Limits & retries:** Enforces a `1 MB` JSON body limit (`HTTP 413`) and automatically retries Discord `429` rate limits once (capped at `10s`). There is no built-in HTTP-layer IP rate limiter, so keep `MCP_AUTH_TOKEN` private behind your tunnel or reverse proxy.
 
 ## Safety Modes
 
