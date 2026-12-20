@@ -7,8 +7,9 @@ import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 
 const SERVER_NAME = "discord-steward-mcp";
-const SERVER_VERSION = "1.3.0";
+const SERVER_VERSION = "1.3.1";
 const MAX_HTTP_BODY_BYTES = 1024 * 1024;
+const DISCORD_FETCH_TIMEOUT_MS = 15000;
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const API_BASE = "https://discord.com/api/v10";
@@ -150,6 +151,14 @@ function parseChannelType(type) {
   throw new Error(`Unknown channel type: ${type}`);
 }
 
+function requireSnowflake(value, fieldName) {
+  const s = String(value ?? "").trim();
+  if (!/^\d{15,22}$/.test(s)) {
+    throw new Error(`Invalid Discord ${fieldName}: expected a numeric snowflake ID.`);
+  }
+  return s;
+}
+
 function buildEmbed(embed) {
   const e = {};
   if (embed.title) e.title = embed.title;
@@ -173,7 +182,12 @@ async function discordRequest(method, endpoint, body, retried = false) {
     headers["Content-Type"] = "application/json";
     payload = JSON.stringify(body);
   }
-  const res = await fetch(`${API_BASE}${endpoint}`, { method, headers, body: payload });
+  const res = await fetch(`${API_BASE}${endpoint}`, {
+    method,
+    headers,
+    body: payload,
+    signal: AbortSignal.timeout(DISCORD_FETCH_TIMEOUT_MS),
+  });
   if (res.status === 429 && !retried) {
     const info = await res.json().catch(() => ({}));
     const waitMs = Math.min(10000, Math.ceil(((info.retry_after ?? 1) + 0.1) * 1000));
@@ -203,7 +217,7 @@ const TOOLS = [
   },
   {
     name: "discord_get_guild_overview",
-    description: "Get full overview of a Discord server: metadata, roles (with decoded permission names), and channels (with permission overwrites).",
+    description: "Get full overview of a Discord server: metadata, roles (with decoded permission names), and channels (with permission overwrites and forum available_tags IDs).",
     inputSchema: {
       type: "object",
       properties: { guild_id: { type: "string" } },
@@ -631,10 +645,11 @@ async function handleTool(name, args = {}) {
       }));
     }
     case "discord_get_guild_overview": {
+      const guildId = requireSnowflake(args.guild_id, "guild_id");
       const [guild, roles, channels] = await Promise.all([
-        discordRequest("GET", `/guilds/${args.guild_id}`),
-        discordRequest("GET", `/guilds/${args.guild_id}/roles`),
-        discordRequest("GET", `/guilds/${args.guild_id}/channels`),
+        discordRequest("GET", `/guilds/${guildId}`),
+        discordRequest("GET", `/guilds/${guildId}/roles`),
+        discordRequest("GET", `/guilds/${guildId}/channels`),
       ]);
       roles.sort((a, b) => b.position - a.position);
       channels.sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
@@ -675,41 +690,53 @@ async function handleTool(name, args = {}) {
       };
     }
     case "discord_create_role": {
+      const guildId = requireSnowflake(args.guild_id, "guild_id");
       const body = { name: args.name };
       if (args.color !== undefined) body.color = parseColor(args.color);
       if (args.permissions !== undefined) body.permissions = encodePerms(args.permissions);
       if (args.hoist !== undefined) body.hoist = args.hoist;
       if (args.mentionable !== undefined) body.mentionable = args.mentionable;
-      const r = await discordRequest("POST", `/guilds/${args.guild_id}/roles`, body);
+      const r = await discordRequest("POST", `/guilds/${guildId}/roles`, body);
       return { id: r.id, name: r.name, position: r.position, permissions: decodePerms(r.permissions) };
     }
     case "discord_edit_role": {
+      const guildId = requireSnowflake(args.guild_id, "guild_id");
+      const roleId = requireSnowflake(args.role_id, "role_id");
       const body = {};
       if (args.name !== undefined) body.name = args.name;
       if (args.color !== undefined) body.color = parseColor(args.color);
       if (args.permissions !== undefined) body.permissions = encodePerms(args.permissions);
       if (args.hoist !== undefined) body.hoist = args.hoist;
       if (args.mentionable !== undefined) body.mentionable = args.mentionable;
-      const r = await discordRequest("PATCH", `/guilds/${args.guild_id}/roles/${args.role_id}`, body);
+      const r = await discordRequest("PATCH", `/guilds/${guildId}/roles/${roleId}`, body);
       return { id: r.id, name: r.name, position: r.position, permissions: decodePerms(r.permissions) };
     }
-    case "discord_delete_role":
-      return discordRequest("DELETE", `/guilds/${args.guild_id}/roles/${args.role_id}`);
-    case "discord_reorder_roles":
-      return discordRequest("PATCH", `/guilds/${args.guild_id}/roles`, args.positions);
+    case "discord_delete_role": {
+      const guildId = requireSnowflake(args.guild_id, "guild_id");
+      const roleId = requireSnowflake(args.role_id, "role_id");
+      return discordRequest("DELETE", `/guilds/${guildId}/roles/${roleId}`);
+    }
+    case "discord_reorder_roles": {
+      const guildId = requireSnowflake(args.guild_id, "guild_id");
+      return discordRequest("PATCH", `/guilds/${guildId}/roles`, args.positions);
+    }
     case "discord_create_channel": {
+      const guildId = requireSnowflake(args.guild_id, "guild_id");
       const body = { name: args.name, type: parseChannelType(args.type) };
-      if (args.parent_id !== undefined) body.parent_id = args.parent_id;
+      if (args.parent_id !== undefined) body.parent_id = requireSnowflake(args.parent_id, "parent_id");
       if (args.topic !== undefined) body.topic = args.topic;
       if (args.position !== undefined) body.position = args.position;
-      const c = await discordRequest("POST", `/guilds/${args.guild_id}/channels`, body);
+      const c = await discordRequest("POST", `/guilds/${guildId}/channels`, body);
       return { id: c.id, name: c.name, type: CHANNEL_TYPES[c.type] ?? c.type, parent_id: c.parent_id ?? null };
     }
     case "discord_edit_channel": {
+      const channelId = requireSnowflake(args.channel_id, "channel_id");
       const body = {};
       if (args.name !== undefined) body.name = args.name;
       if (args.topic !== undefined) body.topic = args.topic;
-      if (args.parent_id !== undefined) body.parent_id = args.parent_id;
+      if (args.parent_id !== undefined) {
+        body.parent_id = args.parent_id === null ? null : requireSnowflake(args.parent_id, "parent_id");
+      }
       if (args.position !== undefined) body.position = args.position;
       if (args.rate_limit_per_user !== undefined) body.rate_limit_per_user = args.rate_limit_per_user;
       if (args.available_tags !== undefined) body.available_tags = args.available_tags;
@@ -717,7 +744,7 @@ async function handleTool(name, args = {}) {
       if (args.default_sort_order !== undefined) body.default_sort_order = args.default_sort_order;
       if (args.default_forum_layout !== undefined) body.default_forum_layout = args.default_forum_layout;
       if (args.flags !== undefined) body.flags = args.flags;
-      const c = await discordRequest("PATCH", `/channels/${args.channel_id}`, body);
+      const c = await discordRequest("PATCH", `/channels/${channelId}`, body);
       return {
         id: c.id,
         name: c.name,
@@ -728,18 +755,23 @@ async function handleTool(name, args = {}) {
       };
     }
     case "discord_set_channel_permission": {
+      const channelId = requireSnowflake(args.channel_id, "channel_id");
+      const targetId = requireSnowflake(args.target_id, "target_id");
       const body = {
         type: args.target_type ?? 0,
         allow: encodePerms(args.allow ?? []),
         deny: encodePerms(args.deny ?? []),
       };
-      return discordRequest("PUT", `/channels/${args.channel_id}/permissions/${args.target_id}`, body);
+      return discordRequest("PUT", `/channels/${channelId}/permissions/${targetId}`, body);
     }
-    case "discord_delete_channel":
-      return discordRequest("DELETE", `/channels/${args.channel_id}`);
+    case "discord_delete_channel": {
+      const channelId = requireSnowflake(args.channel_id, "channel_id");
+      return discordRequest("DELETE", `/channels/${channelId}`);
+    }
     case "discord_read_messages": {
+      const channelId = requireSnowflake(args.channel_id, "channel_id");
       const limit = Math.max(1, Math.min(100, args.limit ?? 25));
-      const msgs = await discordRequest("GET", `/channels/${args.channel_id}/messages?limit=${limit}`);
+      const msgs = await discordRequest("GET", `/channels/${channelId}/messages?limit=${limit}`);
       return msgs.map((m) => ({
         id: m.id,
         author: m.author?.username,
@@ -751,58 +783,83 @@ async function handleTool(name, args = {}) {
       }));
     }
     case "discord_send_message": {
+      const channelId = requireSnowflake(args.channel_id, "channel_id");
+      if (!args.content && !args.embed) {
+        throw new Error("At least content or embed is required to send a message.");
+      }
       const body = {};
       if (args.content) body.content = args.content;
       if (args.embed) body.embeds = [buildEmbed(args.embed)];
-      const m = await discordRequest("POST", `/channels/${args.channel_id}/messages`, body);
+      const m = await discordRequest("POST", `/channels/${channelId}/messages`, body);
       return { id: m.id, channel_id: m.channel_id };
     }
     case "discord_edit_message": {
+      const channelId = requireSnowflake(args.channel_id, "channel_id");
+      const messageId = requireSnowflake(args.message_id, "message_id");
       const body = {};
       if (args.content !== undefined) body.content = args.content;
       if (args.embed) body.embeds = [buildEmbed(args.embed)];
-      const m = await discordRequest("PATCH", `/channels/${args.channel_id}/messages/${args.message_id}`, body);
+      const m = await discordRequest("PATCH", `/channels/${channelId}/messages/${messageId}`, body);
       return { id: m.id, channel_id: m.channel_id };
     }
-    case "discord_pin_message":
-      return discordRequest("PUT", `/channels/${args.channel_id}/pins/${args.message_id}`);
+    case "discord_pin_message": {
+      const channelId = requireSnowflake(args.channel_id, "channel_id");
+      const messageId = requireSnowflake(args.message_id, "message_id");
+      return discordRequest("PUT", `/channels/${channelId}/pins/${messageId}`);
+    }
     case "discord_set_onboarding": {
+      const guildId = requireSnowflake(args.guild_id, "guild_id");
       const body = {
         prompts: args.prompts,
         default_channel_ids: args.default_channel_ids,
         enabled: args.enabled,
         mode: args.mode ?? 0,
       };
-      return discordRequest("PUT", `/guilds/${args.guild_id}/onboarding`, body);
+      return discordRequest("PUT", `/guilds/${guildId}/onboarding`, body);
     }
-    case "discord_delete_channel_permission":
-      return discordRequest("DELETE", `/channels/${args.channel_id}/permissions/${args.target_id}`);
-    case "discord_delete_message":
-      return discordRequest("DELETE", `/channels/${args.channel_id}/messages/${args.message_id}`);
-    case "discord_unpin_message":
-      return discordRequest("DELETE", `/channels/${args.channel_id}/pins/${args.message_id}`);
-    case "discord_add_reaction":
+    case "discord_delete_channel_permission": {
+      const channelId = requireSnowflake(args.channel_id, "channel_id");
+      const targetId = requireSnowflake(args.target_id, "target_id");
+      return discordRequest("DELETE", `/channels/${channelId}/permissions/${targetId}`);
+    }
+    case "discord_delete_message": {
+      const channelId = requireSnowflake(args.channel_id, "channel_id");
+      const messageId = requireSnowflake(args.message_id, "message_id");
+      return discordRequest("DELETE", `/channels/${channelId}/messages/${messageId}`);
+    }
+    case "discord_unpin_message": {
+      const channelId = requireSnowflake(args.channel_id, "channel_id");
+      const messageId = requireSnowflake(args.message_id, "message_id");
+      return discordRequest("DELETE", `/channels/${channelId}/pins/${messageId}`);
+    }
+    case "discord_add_reaction": {
+      const channelId = requireSnowflake(args.channel_id, "channel_id");
+      const messageId = requireSnowflake(args.message_id, "message_id");
       return discordRequest(
         "PUT",
-        `/channels/${args.channel_id}/messages/${args.message_id}/reactions/${encodeURIComponent(args.emoji)}/@me`
+        `/channels/${channelId}/messages/${messageId}/reactions/${encodeURIComponent(args.emoji)}/@me`
       );
+    }
     case "discord_list_threads": {
       let threads;
       if (args.archived) {
         if (!args.channel_id) {
           throw new Error("channel_id is required when archived=true.");
         }
+        const channelId = requireSnowflake(args.channel_id, "channel_id");
         const limit = Math.max(1, Math.min(100, args.limit ?? 50));
-        const data = await discordRequest("GET", `/channels/${args.channel_id}/threads/archived/public?limit=${limit}`);
+        const data = await discordRequest("GET", `/channels/${channelId}/threads/archived/public?limit=${limit}`);
         threads = data.threads ?? [];
       } else {
         if (!args.guild_id) {
           throw new Error("guild_id is required to list active threads (or pass archived=true with channel_id).");
         }
-        const data = await discordRequest("GET", `/guilds/${args.guild_id}/threads/active`);
+        const guildId = requireSnowflake(args.guild_id, "guild_id");
+        const filterChannelId = args.channel_id !== undefined ? requireSnowflake(args.channel_id, "channel_id") : null;
+        const data = await discordRequest("GET", `/guilds/${guildId}/threads/active`);
         threads = data.threads ?? [];
-        if (args.channel_id) {
-          threads = threads.filter((t) => t.parent_id === args.channel_id);
+        if (filterChannelId) {
+          threads = threads.filter((t) => t.parent_id === filterChannelId);
         }
       }
       return threads.map((t) => ({
@@ -818,6 +875,7 @@ async function handleTool(name, args = {}) {
       }));
     }
     case "discord_create_forum_post": {
+      const channelId = requireSnowflake(args.channel_id, "channel_id");
       if (!args.content && !args.embed) {
         throw new Error("At least content or embed is required to create a forum post.");
       }
@@ -827,7 +885,7 @@ async function handleTool(name, args = {}) {
       const body = { name: args.name, message };
       if (args.applied_tags !== undefined) body.applied_tags = args.applied_tags;
       if (args.auto_archive_duration !== undefined) body.auto_archive_duration = args.auto_archive_duration;
-      const t = await discordRequest("POST", `/channels/${args.channel_id}/threads`, body);
+      const t = await discordRequest("POST", `/channels/${channelId}/threads`, body);
       return {
         id: t.id,
         name: t.name,
@@ -836,6 +894,7 @@ async function handleTool(name, args = {}) {
       };
     }
     case "discord_edit_thread": {
+      const threadId = requireSnowflake(args.thread_id, "thread_id");
       const body = {};
       if (args.name !== undefined) body.name = args.name;
       if (args.archived !== undefined) body.archived = args.archived;
@@ -844,7 +903,7 @@ async function handleTool(name, args = {}) {
       if (args.applied_tags !== undefined) body.applied_tags = args.applied_tags;
       if (args.flags !== undefined) body.flags = args.flags;
       if (args.rate_limit_per_user !== undefined) body.rate_limit_per_user = args.rate_limit_per_user;
-      const t = await discordRequest("PATCH", `/channels/${args.thread_id}`, body);
+      const t = await discordRequest("PATCH", `/channels/${threadId}`, body);
       return {
         id: t.id,
         name: t.name,
@@ -857,9 +916,11 @@ async function handleTool(name, args = {}) {
     case "discord_list_webhooks": {
       let hooks;
       if (args.channel_id) {
-        hooks = await discordRequest("GET", `/channels/${args.channel_id}/webhooks`);
+        const channelId = requireSnowflake(args.channel_id, "channel_id");
+        hooks = await discordRequest("GET", `/channels/${channelId}/webhooks`);
       } else if (args.guild_id) {
-        hooks = await discordRequest("GET", `/guilds/${args.guild_id}/webhooks`);
+        const guildId = requireSnowflake(args.guild_id, "guild_id");
+        hooks = await discordRequest("GET", `/guilds/${guildId}/webhooks`);
       } else {
         throw new Error("Either channel_id or guild_id is required to list webhooks.");
       }
@@ -879,7 +940,8 @@ async function handleTool(name, args = {}) {
       });
     }
     case "discord_create_webhook": {
-      const w = await discordRequest("POST", `/channels/${args.channel_id}/webhooks`, { name: args.name });
+      const channelId = requireSnowflake(args.channel_id, "channel_id");
+      const w = await discordRequest("POST", `/channels/${channelId}/webhooks`, { name: args.name });
       return {
         id: w.id,
         name: w.name,
@@ -888,11 +950,12 @@ async function handleTool(name, args = {}) {
       };
     }
     case "discord_get_audit_log": {
+      const guildId = requireSnowflake(args.guild_id, "guild_id");
       const limit = Math.max(1, Math.min(100, args.limit ?? 25));
       const qs = new URLSearchParams({ limit: String(limit) });
-      if (args.user_id !== undefined) qs.set("user_id", String(args.user_id));
+      if (args.user_id !== undefined) qs.set("user_id", requireSnowflake(args.user_id, "user_id"));
       if (args.action_type !== undefined) qs.set("action_type", String(args.action_type));
-      const data = await discordRequest("GET", `/guilds/${args.guild_id}/audit-logs?${qs.toString()}`);
+      const data = await discordRequest("GET", `/guilds/${guildId}/audit-logs?${qs.toString()}`);
       const userMap = new Map((data.users ?? []).map((u) => [u.id, u.username]));
       return {
         entries: (data.audit_log_entries ?? []).map((e) => ({
@@ -1099,6 +1162,13 @@ function startHttpServer({ host, port }) {
       }
 
       if (Array.isArray(payload)) {
+        if (payload.length === 0) {
+          return sendJson(res, 400, {
+            jsonrpc: "2.0",
+            id: null,
+            error: { code: -32600, message: "Invalid Request" },
+          });
+        }
         const responses = [];
         for (const item of payload) {
           const resp = await processJsonRpc(item);
@@ -1123,6 +1193,9 @@ function startHttpServer({ host, port }) {
 
     return sendJson(res, 404, { error: "Not Found" });
   });
+
+  server.headersTimeout = 10000;
+  server.requestTimeout = 30000;
 
   server.listen(port, host, () => {
     const authLabel = authToken ? "Bearer auth enabled" : "UNAUTHENTICATED";
