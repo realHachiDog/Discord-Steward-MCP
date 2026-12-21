@@ -1,0 +1,32 @@
+name: Feature / Tool Request
+description: "Suggest a new Discord REST API tool, client configuration, or safety improvement."
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: category
+    attributes:
+      label: "Category"
+      options:
+        - "New Discord API Tool"
+        - "MCP Client / Plugin Integration"
+        - "Safety / Auth Improvement"
+        - "Documentation"
+        - "Other"
+    validations:
+      required: true
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: "Description"
+      description: "Describe the tool, capability, or improvement you would like to see."
+    validations:
+      required: true
+
+  - type: textarea
+    id: motivation
+    attributes:
+      label: "Use Case & Discord Permissions"
+      description: "Explain the workflow this helps with (remember Discord Steward MCP stays zero-dependency pure Node.js)."
+    validations:
+      required: false

@@ -1,0 +1,69 @@
+name: Bug Report
+description: "Report a bug, Discord API error, safety-mode issue, or HTTP/stdio problem in Discord Steward MCP."
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: "Discord Steward MCP Version"
+      placeholder: "e.g. 1.3.1"
+    validations:
+      required: true
+
+  - type: input
+    id: runtime
+    attributes:
+      label: "Node.js Version & OS"
+      placeholder: "e.g. Node.js 22.16.0 on Windows 11 / macOS / Linux"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: client
+    attributes:
+      label: "Transport & MCP Client"
+      options:
+        - "stdio — Antigravity Plugin"
+        - "stdio — Claude Desktop / Cursor / VS Code"
+        - "Streamable HTTP — ChatGPT Web / Claude Web / Tunnel"
+        - "Other"
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: flags
+    attributes:
+      label: "Active Safety / Auth Settings"
+      options:
+        - label: "DISCORD_READ_ONLY=true"
+        - label: "DISCORD_ALLOW_DESTRUCTIVE=false"
+        - label: "MCP_AUTH_TOKEN configured (HTTP mode)"
+        - label: "Non-admin / least-privilege bot permissions"
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: "Steps to Reproduce"
+      description: "Describe the tool call, prompt, or command that triggered the issue."
+      placeholder: |
+        1. Start server with ...
+        2. Call tool ...
+        3. Observe ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected_actual
+    attributes:
+      label: "Expected vs. Actual Behavior"
+      placeholder: "What you expected to happen, and what happened instead."
+    validations:
+      required: true
+
+  - type: textarea
+    id: error_output
+    attributes:
+      label: "Error Output / HTTP Status (NO TOKENS)"
+      description: "Paste any error message or status code. NEVER paste DISCORD_BOT_TOKEN, MCP_AUTH_TOKEN, or webhook URLs."
+    validations:
+      required: false
